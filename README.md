@@ -6,12 +6,12 @@ This is a deployable reference project with a Next.js frontend, Python backend, 
 
 ```text
 Browser
-  | HTTP/HTTPS
+  | HTTP :3000
   v
-EC2 (Amazon Linux 2023; public subnet; ports 80/443 only)
-  Caddy container
-    |-- /       -> Next.js container
-    |-- /api/*  -> FastAPI container -> PostgreSQL container
+EC2 (Amazon Linux 2023; public subnet; port 3000)
+  Next.js container
+    |-- /       -> page
+    `-- /api/*  -> FastAPI container -> PostgreSQL container
                                     PostgreSQL data -> encrypted EBS-backed Docker volume
 
 GitHub Actions --IAM access key secrets--> restricted AWS identity
@@ -19,14 +19,15 @@ GitHub Actions --IAM access key secrets--> restricted AWS identity
   `-- deployment command -> AWS Systems Manager -> EC2 pulls images from ECR
 ```
 
-Terraform also configures an EC2 instance role for SSM and access to deployment resources. A static Elastic IP provides a stable DNS target. CloudWatch alarms cover EC2 CPU and instance status checks. HTTP is available initially; Caddy can issue and renew HTTPS certificates after a domain is configured.
+Terraform also configures an EC2 instance role for SSM and access to deployment resources. A static Elastic IP provides a stable DNS target. CloudWatch alarms cover EC2 CPU and instance status checks. The application is served over HTTP on port 3000; TLS termination is not configured.
 
 ## What this does and does not provide
 
 - The `/api/submissions` API stores and lists name/favorite-pet entries. It creates its table automatically the first time entries are read or saved.
 - The database is a PostgreSQL container on the same host, not RDS. Its Compose volume survives container restarts, but this single-VM design is **not highly available** and is not suitable for important data without tested off-host backups.
 - A single EC2 host has no automatic horizontal scaling or failover. This is intentional for the requested EC2 + Compose deployment; ECS, EKS, and load balancers are not part of this design.
-- App traffic is public on ports 80/443. Administration and deployments use SSM; do not add a public SSH rule.
+- App traffic is public on port 3000. Administration and deployments use SSM; do not add a public SSH rule.
+- For a manually created EC2 instance, allow inbound TCP port 3000 in its security group. For Terraform-managed infrastructure, apply the `infra/` security-group change.
 - The Compose `.env` file on EC2 holds the database password, is mode `600`, and must not be committed. The deployment workflow refreshes it from Parameter Store.
 - CloudWatch alarms are visible in the AWS console; no notification destination is configured.
 
@@ -48,7 +49,7 @@ Under **Variables**, add:
 - `APP_PASSWORD_PARAMETER_NAME`: the full SSM Parameter Store name for the database `SecureString` (for example, `/neel-task/prod/db-password`).
 - `AWS_REGION`: `ap-south-1` (optional; this is the workflow default).
 
-The EC2 instance profile needs ECR pull permissions (for example, `AmazonEC2ContainerRegistryReadOnly`), SSM managed-instance permissions, and `ssm:GetParameter` plus any required `kms:Decrypt` permission for the password parameter. The workflow updates `/opt/r2-assessment/compose.yaml` and `Caddyfile`, retrieves the password from Parameter Store, and keeps the Compose project name so the existing database volume is reused. If your running Compose project or directory differs, update the deployment paths/project name in `.github/workflows/deploy.yml` before deploying.
+The EC2 instance profile needs ECR pull permissions (for example, `AmazonEC2ContainerRegistryReadOnly`), SSM managed-instance permissions, and `ssm:GetParameter` plus any required `kms:Decrypt` permission for the password parameter. The workflow updates `/opt/r2-assessment/compose.yaml`, retrieves the password from Parameter Store, and keeps the Compose project name so the existing database volume is reused. If your running Compose project or directory differs, update the deployment paths/project name in `.github/workflows/deploy.yml` before deploying.
 
 Push or merge a commit to `main` to deploy. This workflow does not run on pull requests.
 
@@ -88,7 +89,7 @@ The deployment workflow uses the GitHub Actions IAM user credentials to push ima
 Push a tested commit to `main`. GitHub Actions waits for SSM's deployment command and fails the job if the command fails. Open the `application_url` Terraform output, then verify the API and database:
 
 ```sh
-curl http://EC2_PUBLIC_IP/api/health
+curl http://EC2_PUBLIC_IP:3000/api/health
 ```
 
 Expected response:
@@ -107,19 +108,6 @@ docker compose --project-name r2-assessment --env-file .env --env-file deploy.en
 
 The Compose project name is fixed so the PostgreSQL data volume remains stable across deployments. Re-deploy the previous source revision through the same workflow if an application rollback is needed.
 
-## Configure a domain and HTTPS
-
-1. Create an `A` record for your domain pointing at Terraform's `public_ip` output. Allow DNS to propagate.
-2. Connect to the instance using SSM and update `/opt/r2-assessment/.env`, replacing `SITE_ADDRESS=:80` with the domain name, for example `SITE_ADDRESS=app.example.com`.
-3. From the application directory, apply the Compose configuration:
-
-   ```sh
-   cd /opt/r2-assessment
-   docker compose --project-name r2-assessment --env-file .env --env-file deploy.env up -d
-   ```
-
-Caddy will obtain and renew the certificate automatically. Keep ports 80 and 443 reachable from the internet for certificate issuance and renewal. The deployment workflow preserves `SITE_ADDRESS` while refreshing the SSM-backed password value; do not change that value without also rotating the password in PostgreSQL.
-
 ## Local run
 
 Copy `.env.example` to `.env`, replace the sample password, then run from the project root:
@@ -130,11 +118,11 @@ Copy-Item .env.example .env
 
 ```sh
 cp .env.example .env
-docker compose up --build -d
+docker compose up --build -d --remove-orphans
 docker compose ps
 ```
 
-Open `http://localhost` to submit and view entries. The API is also available at `http://localhost/api/submissions`; database health is at `http://localhost/api/health`. Stop the services with `docker compose down`; the named database volume is retained. To delete local database data as well, use `docker compose down --volumes`.
+Open `http://localhost:3000` to submit and view entries. The API is also available at `http://localhost:3000/api/submissions`; database health is at `http://localhost:3000/api/health`. Stop the services with `docker compose down`; the named database volume is retained. To delete local database data as well, use `docker compose down --volumes`.
 
 ## Infrastructure lifecycle and cost
 

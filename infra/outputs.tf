@@ -24,6 +24,6 @@ output "github_actions_role_arn" {
 }
 
 output "application_url" {
-  description = "HTTP URL until a domain is configured for Caddy TLS."
-  value       = "http://${aws_eip.app.public_ip}"
+  description = "HTTP URL for the Next.js application."
+  value       = "http://${aws_eip.app.public_ip}:3000"
 }

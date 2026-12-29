@@ -76,7 +76,6 @@ jobs:
         run: |
           set -euo pipefail
           compose_gz_b64=$(gzip -9 -c compose.yaml | base64 -w 0)
-          caddy_gz_b64=$(gzip -9 -c Caddyfile | base64 -w 0)
           remote_script=$(cat <<EOF
           set -eu
           app_root="/opt/r2-assessment"
@@ -111,7 +110,6 @@ jobs:
           mv "\$env_tmp" "\$env_file"
           unset db_password
           printf '%s' '${compose_gz_b64}' | base64 -d | gzip -d > "\$app_root/compose.yaml"
-          printf '%s' '${caddy_gz_b64}' | base64 -d | gzip -d > "\$app_root/Caddyfile"
           printf 'API_IMAGE=%s/%s:api-%s\nFRONTEND_IMAGE=%s/%s:frontend-%s\n' \
             '${ECR_REGISTRY}' '${ECR_REPOSITORY}' '${DEPLOY_SHA}' \
             '${ECR_REGISTRY}' '${ECR_REPOSITORY}' '${DEPLOY_SHA}' > "\$app_root/deploy.env"

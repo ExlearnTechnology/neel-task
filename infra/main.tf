@@ -66,26 +66,10 @@ resource "aws_security_group" "app" {
   vpc_id      = aws_vpc.app.id
 
   ingress {
-    description = "HTTP (Caddy redirect or HTTP-only setup)"
-    from_port   = 80
-    to_port     = 80
+    description = "Next.js web application"
+    from_port   = 3000
+    to_port     = 3000
     protocol    = "tcp"
-    cidr_blocks = ["0.0.0.0/0"]
-  }
-
-  ingress {
-    description = "HTTPS (Caddy automatic TLS)"
-    from_port   = 443
-    to_port     = 443
-    protocol    = "tcp"
-    cidr_blocks = ["0.0.0.0/0"]
-  }
-
-  ingress {
-    description = "HTTP/3 (Caddy)"
-    from_port   = 443
-    to_port     = 443
-    protocol    = "udp"
     cidr_blocks = ["0.0.0.0/0"]
   }
 
